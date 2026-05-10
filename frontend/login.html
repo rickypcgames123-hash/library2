@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Digital Library</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="auth-body">
+
+    <div class="auth-container">
+        <!-- Login Form -->
+        <form id="login-form" class="auth-form active">
+            <h2>Welcome Back</h2>
+            <p>Select your account type and log in.</p>
+            
+            <div class="radio-group">
+                <label><input type="radio" name="login-role" value="user" checked> User</label>
+                <label><input type="radio" name="login-role" value="admin"> Admin</label>
+            </div>
+
+            <div class="input-group">
+                <label for="login-email">Email</label>
+                <input type="email" id="login-email" placeholder="Enter email" required>
+            </div>
+            
+            <div class="input-group">
+                <label for="login-password">Password</label>
+                <input type="password" id="login-password" placeholder="Enter password" required>
+            </div>
+            
+            <button type="submit" class="auth-btn">Log In</button>
+            
+            <p class="toggle-text">Don't have an account? <span class="toggle-link" onclick="toggleAuth()">Register here</span></p>
+            <a href="index.html" class="back-link">&larr; Back to Library</a>
+        </form>
+
+        <!-- Sign Up Form -->
+        <form id="signup-form" class="auth-form">
+            <h2>Create Account</h2>
+            <p>Register as a new User or Admin.</p>
+
+            <div class="radio-group">
+                <label><input type="radio" name="signup-role" value="user" checked> User</label>
+                <label><input type="radio" name="signup-role" value="admin"> Admin</label>
+            </div>
+
+            <div class="input-group">
+                <label for="signup-name">Full Name</label>
+                <input type="text" id="signup-name" placeholder="Enter your full name" required>
+            </div>
+            
+            <div class="input-group">
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" placeholder="Enter email" required>
+            </div>
+            
+            <div class="input-group">
+                <label for="signup-password">Password</label>
+                <input type="password" id="signup-password" placeholder="Create a secure password" required>
+            </div>
+            
+            <button type="submit" class="auth-btn">Register</button>
+            
+            <p class="toggle-text">Already have an account? <span class="toggle-link" onclick="toggleAuth()">Log In here</span></p>
+            <a href="index.html" class="back-link">&larr; Back to Library</a>
+        </form>
+    </div>
+
+    <script>
+        function toggleAuth() {
+            document.getElementById('login-form').classList.toggle('active');
+            document.getElementById('signup-form').classList.toggle('active');
+        }
+
+        // --- Sign Up Logic (Upgraded with Auto-Login) ---
+        document.getElementById('signup-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            // Grab the values
+            const role = document.querySelector('input[name="signup-role"]:checked').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+
+            const userData = {
+                role: role,
+                name: document.getElementById('signup-name').value,
+                email: email,
+                password: password
+            };
+
+            try {
+                // 1. Send Registration Request
+                const registerResponse = await fetch('http://127.0.0.1:5000/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(userData)
+                });
+                
+                const registerData = await registerResponse.json();
+                
+                if (registerResponse.ok) {
+                    // 2. Automatically Log Them In immediately after success
+                    const loginResponse = await fetch('http://127.0.0.1:5000/api/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ role, email, password })
+                    });
+
+                    const loginData = await loginResponse.json();
+
+                    if (loginResponse.ok) {
+                        // Clear any old sessions just in case
+                        localStorage.removeItem('currentAdmin');
+                        localStorage.removeItem('currentUser');
+                        
+                        // Save the new session to localStorage
+                        const sessionKey = loginData.user.role === 'admin' ? 'currentAdmin' : 'currentUser';
+                        localStorage.setItem(sessionKey, JSON.stringify(loginData.user));
+                        
+                        alert(`Success! ${registerData.message}\nLogging you in automatically...`);
+                        
+                        // 3. Redirect to the appropriate dashboard
+                        if (loginData.user.role === 'admin') {
+                            window.location.href = "admin.html";
+                        } else {
+                            window.location.href = "index.html"; 
+                        }
+                    }
+                } else {
+                    // Display backend error (e.g., "Email already exists")
+                    alert("Error: " + registerData.error);
+                }
+            } catch (error) {
+                console.error("Registration failed:", error);
+                alert("Failed to connect. Please make sure your Python Flask server is running!");
+            }
+        });
+
+        // --- Log In Logic ---
+        document.getElementById('login-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const loginData = {
+                role: document.querySelector('input[name="login-role"]:checked').value,
+                email: document.getElementById('login-email').value,
+                password: document.getElementById('login-password').value
+            };
+
+            try {
+                const response = await fetch('http://127.0.0.1:5000/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(loginData)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // Clear any old sessions first
+                    localStorage.removeItem('currentAdmin');
+                    localStorage.removeItem('currentUser');
+                    
+                    // Set new session based on role
+                    const sessionKey = data.user.role === 'admin' ? 'currentAdmin' : 'currentUser';
+                    localStorage.setItem(sessionKey, JSON.stringify(data.user));
+                    
+                    alert(`Welcome back, ${data.user.name}!`);
+                    
+                    // Redirect based on role
+                    if (data.user.role === 'admin') {
+                        window.location.href = "admin.html";
+                    } else {
+                        window.location.href = "index.html"; 
+                    }
+                } else {
+                    alert(data.error); // E.g., Invalid credentials
+                }
+            } catch (error) {
+                console.error("Login failed:", error);
+                alert("Failed to connect to the server.");
+            }
+        });
+    </script>
+</body>
+</html>
